@@ -167,3 +167,45 @@ test('data persists across restarts and codes never repeat', async () => {
   assert.equal(next, 100001 + 0); // id 100000 was used by the first link
   app2.close();
 });
+
+test('vercel entrypoint restores __vpath and accepts pre-parsed req.body', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vanish-vercel-'));
+  const prevDataFile = process.env.DATA_FILE;
+  process.env.DATA_FILE = path.join(dir, 'db.json');
+  try {
+    const apiHandler = require('../api/index');
+    const server = http.createServer((req, res) => {
+      if (req.method === 'POST') {
+        const chunks = [];
+        req.on('data', (c) => chunks.push(c));
+        req.on('end', () => {
+          req.body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          apiHandler(req, res);
+        });
+        return;
+      }
+      apiHandler(req, res);
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    try {
+      const home = await fetch(`${base}/api/index?__vpath=/`);
+      assert.equal(home.status, 200);
+      assert.match(await home.text(), /<title>Vanish/);
+
+      const created = await fetch(`${base}/api/index?__vpath=/api/links`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: 'https://example.com/vercel' }),
+      });
+      assert.equal(created.status, 201);
+      const data = await created.json();
+      assert.match(data.code, /^[0-9a-zA-Z]{7}$/);
+    } finally {
+      server.close();
+    }
+  } finally {
+    if (prevDataFile === undefined) delete process.env.DATA_FILE;
+    else process.env.DATA_FILE = prevDataFile;
+  }
+});

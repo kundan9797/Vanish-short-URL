@@ -2,4 +2,7 @@ node_modules/
 data/*.json
 data/*.tmp
 .env
+.env.*
+!.env.example
+.vercel
 *.log

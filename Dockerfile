@@ -3,6 +3,7 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY package.json server.js ./
 COPY src ./src
+COPY views ./views
 COPY public ./public
 RUN mkdir -p /app/data && chown -R node:node /app
 USER node

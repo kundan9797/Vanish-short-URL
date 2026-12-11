@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { generateCode, LRUCache, SlidingWindowRateLimiter } = require('./dsa');
 const { Store } = require('./store');
+const { PostgresStore } = require('./pg-store');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -61,7 +62,12 @@ function validateTarget(raw, cfg) {
 }
 
 // ── app factory ──────────────────────────────────────────────────────────
-function createApp(cfg, { store = new Store({ file: cfg.dataFile }) } = {}) {
+function createApp(cfg, { store } = {}) {
+  if (!store) {
+    store = cfg.databaseUrl
+      ? new PostgresStore({ connectionString: cfg.databaseUrl })
+      : new Store({ file: cfg.dataFile });
+  }
   const cache = new LRUCache(cfg.cacheSize);
   const limiters = {
     create: new SlidingWindowRateLimiter({ max: cfg.rateCreatePerMin, windowMs: 60_000 }),
@@ -92,7 +98,7 @@ function createApp(cfg, { store = new Store({ file: cfg.dataFile }) } = {}) {
       const ip = chain[chain.length - cfg.trustProxy];
       if (ip) return ip;
     }
-    return req.socket.remoteAddress || 'unknown';
+    return req.socket?.remoteAddress || 'unknown';
   }
 
   function json(res, status, body, headers = {}) {
@@ -103,8 +109,9 @@ function createApp(cfg, { store = new Store({ file: cfg.dataFile }) } = {}) {
 
   function render(file) {
     if (!pageCache.has(file)) {
-      const partial = (n) => fs.readFileSync(path.join(cfg.publicDir, 'partials', `${n}.html`), 'utf8');
-      const raw = fs.readFileSync(path.join(cfg.publicDir, file), 'utf8')
+      const viewsDir = cfg.viewsDir || cfg.publicDir;
+      const partial = (n) => fs.readFileSync(path.join(viewsDir, 'partials', `${n}.html`), 'utf8');
+      const raw = fs.readFileSync(path.join(viewsDir, file), 'utf8')
         .replace('{{HEADER}}', partial('header')).replace('{{FOOTER}}', partial('footer'));
       pageCache.set(file, raw
         .replaceAll('{{BRAND}}', cfg.brand)
@@ -140,6 +147,25 @@ function createApp(cfg, { store = new Store({ file: cfg.dataFile }) } = {}) {
   }
 
   function readBody(req) {
+    let preParsed;
+    try { preParsed = req.body; }
+    catch { return Promise.reject(Object.assign(new Error('Body must be valid JSON'), { status: 400 })); }
+    if (preParsed !== undefined) {
+      if (typeof preParsed === 'string') {
+        if (Buffer.byteLength(preParsed) > MAX_BODY) return Promise.reject(Object.assign(new Error('Request body too large'), { status: 413 }));
+        try { return Promise.resolve(JSON.parse(preParsed || '{}')); }
+        catch { return Promise.reject(Object.assign(new Error('Body must be valid JSON'), { status: 400 })); }
+      }
+      if (Buffer.isBuffer(preParsed)) {
+        if (preParsed.length > MAX_BODY) return Promise.reject(Object.assign(new Error('Request body too large'), { status: 413 }));
+        try { return Promise.resolve(JSON.parse(preParsed.toString('utf8') || '{}')); }
+        catch { return Promise.reject(Object.assign(new Error('Body must be valid JSON'), { status: 400 })); }
+      }
+      if (preParsed && typeof preParsed === 'object') {
+        if (Buffer.byteLength(JSON.stringify(preParsed)) > MAX_BODY) return Promise.reject(Object.assign(new Error('Request body too large'), { status: 413 }));
+        return Promise.resolve(preParsed);
+      }
+    }
     return new Promise((resolve, reject) => {
       const chunks = [];
       let size = 0;
@@ -210,13 +236,20 @@ function createApp(cfg, { store = new Store({ file: cfg.dataFile }) } = {}) {
       const alias = String(body.alias);
       if (!ALIAS_RE.test(alias)) return json(res, 400, { error: 'Alias must be 3–32 characters: letters, numbers, “-” or “_”.' });
       if (RESERVED.has(alias.toLowerCase())) return json(res, 400, { error: 'That alias is reserved. Try another.' });
-      if (store.has(alias)) return json(res, 409, { error: 'That alias is already taken.' });
+      if (await store.has(alias)) return json(res, 409, { error: 'That alias is already taken.' });
       code = alias;
     } else {
-      do { code = generateCode(store.nextId()); } while (store.has(code) || RESERVED.has(code.toLowerCase()));
+      do { code = generateCode(await store.nextId()); } while ((await store.has(code)) || RESERVED.has(code.toLowerCase()));
     }
 
-    const { rec, manageKey } = store.create({ code, url: target.url, expiresAt, maxClicks });
+    let created;
+    try {
+      created = await store.create({ code, url: target.url, expiresAt, maxClicks });
+    } catch (err) {
+      if (err && err.code === '23505') return json(res, 409, { error: 'That alias is already taken.' });
+      throw err;
+    }
+    const { rec, manageKey } = created;
     cache.put(code, { url: rec.url });
     return json(res, 201, { ...publicView(rec), manageKey });
   }
@@ -229,29 +262,29 @@ function createApp(cfg, { store = new Store({ file: cfg.dataFile }) } = {}) {
     return true;
   }
 
-  function linkStats(req, res, code) {
-    const rec = store.get(code);
+  async function linkStats(req, res, code) {
+    const rec = await store.get(code, { withStats: true });
     if (!rec) return json(res, 404, { error: 'Link not found.' });
     if (!authorised(req, res, rec)) return;
     const top = (obj) => Object.entries(obj).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, count]) => ({ name, count }));
     return json(res, 200, {
       ...publicView(rec),
       browsers: top(rec.browsers), devices: top(rec.devices), referrers: top(rec.referrers),
-      history: store.history(rec, 14),
+      history: await store.history(rec, 14),
     });
   }
 
-  function deleteLink(req, res, code) {
-    const rec = store.get(code);
+  async function deleteLink(req, res, code) {
+    const rec = await store.get(code);
     if (!rec) return json(res, 404, { error: 'Link not found.' });
     if (!authorised(req, res, rec)) return;
-    store.delete(code);
+    await store.delete(code);
     cache.delete(code);
     return json(res, 200, { deleted: true });
   }
 
-  function peek(req, res, code) {
-    const rec = store.get(code);
+  async function peek(req, res, code) {
+    const rec = await store.get(code);
     if (!rec) return json(res, 404, { error: 'Link not found.' });
     const view = publicView(rec);
     let host = '';
@@ -264,18 +297,18 @@ function createApp(cfg, { store = new Store({ file: cfg.dataFile }) } = {}) {
       expiresAt: view.expiresAt, clicksLeft: view.clicksLeft, status: view.status, warnings });
   }
 
-  function metrics(req, res) {
-    const c = store.counts();
+  async function metrics(req, res) {
+    const c = await store.counts();
     return json(res, 200, { ...c, cache: cache.stats(), rateLimiter: { trackedClients: limiters.create.trackedClients },
       uptimeSeconds: Math.round((Date.now() - startedAt) / 1000) }, { 'Cache-Control': 'public, max-age=5' });
   }
 
-  function redirect(req, res, code) {
+  async function redirect(req, res, code) {
     if (!limit(limiters.redirect, req, res)) return;
     const head = req.method === 'HEAD';
     let entry = cache.get(code);
     if (!entry) {
-      const rec = store.get(code);
+      const rec = await store.get(code);
       if (!rec) return html(req, res, '404.html', 404);
       entry = { url: rec.url };
       cache.put(code, entry);
@@ -284,13 +317,13 @@ function createApp(cfg, { store = new Store({ file: cfg.dataFile }) } = {}) {
     if (ua.bot) {
       // HEAD requests and link-preview bots are redirected but never counted, so stats stay honest
       // and a "burn after N clicks" link can't be used up by a chat app unfurling it.
-      const rec = store.get(code);
+      const rec = await store.get(code);
       if (!rec || store.status(rec) !== 'active') {
         cache.delete(code);
         return html(req, res, rec ? 'gone.html' : '404.html', rec ? 410 : 404);
       }
     } else {
-      const result = store.registerClick(code, {
+      const result = await store.registerClick(code, {
         browser: ua.browser, device: ua.device, referrer: referrerHost(req.headers.referer, cfg.baseHost),
       });
       if (!result.ok) {
@@ -369,13 +402,13 @@ function createApp(cfg, { store = new Store({ file: cfg.dataFile }) } = {}) {
   }
 
   // Housekeeping: bounded memory for limiters, purge long-expired links.
-  const timer = setInterval(() => {
+  const timer = process.env.VERCEL ? null : setInterval(() => {
     Object.values(limiters).forEach((l) => l.sweep());
-    store.sweep().forEach((c) => cache.delete(c));
+    Promise.resolve(store.sweep()).then((codes) => codes.forEach((c) => cache.delete(c))).catch(() => {});
   }, 60_000);
-  timer.unref();
+  timer?.unref();
 
-  return { handler, store, cache, limiters, close: () => { clearInterval(timer); store.flush(); } };
+  return { handler, store, cache, limiters, close: () => { if (timer) clearInterval(timer); store.flush(); } };
 }
 
 module.exports = { createApp, parseUserAgent, validateTarget, RESERVED };
