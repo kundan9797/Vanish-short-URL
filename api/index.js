@@ -11,7 +11,8 @@ module.exports = async (req, res) => {
   if (vpath !== null) {
     u.searchParams.delete('__vpath');
     const qs = u.searchParams.toString();
-    req.url = vpath + (qs ? `?${qs}` : '');
+    const normalized = vpath.replace(/^\/+/, '/') || '/';
+    req.url = normalized + (qs ? `?${qs}` : '');
   }
   return app.handler(req, res);
 };
