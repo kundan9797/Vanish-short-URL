@@ -6,3 +6,6 @@ data/*.tmp
 !.env.example
 .vercel
 *.log
+
+.vercel
+.env*

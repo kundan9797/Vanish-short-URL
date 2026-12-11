@@ -20,6 +20,7 @@
   ],
   "license": "ISC",
   "dependencies": {
-    "@neondatabase/serverless": "^1.2.2"
+    "@neondatabase/serverless": "^1.2.2",
+    "express": "^5.3.0"
   }
 }

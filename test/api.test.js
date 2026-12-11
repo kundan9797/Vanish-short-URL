@@ -168,32 +168,25 @@ test('data persists across restarts and codes never repeat', async () => {
   app2.close();
 });
 
-test('vercel entrypoint restores __vpath and accepts pre-parsed req.body', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vanish-vercel-'));
+test('express server entrypoint handles pages, health, and link creation', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vanish-express-'));
   const prevDataFile = process.env.DATA_FILE;
   process.env.DATA_FILE = path.join(dir, 'db.json');
   try {
-    const apiHandler = require('../api/index');
-    const server = http.createServer((req, res) => {
-      if (req.method === 'POST') {
-        const chunks = [];
-        req.on('data', (c) => chunks.push(c));
-        req.on('end', () => {
-          req.body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-          apiHandler(req, res);
-        });
-        return;
-      }
-      apiHandler(req, res);
-    });
+    const expressApp = require('../server');
+    const server = http.createServer(expressApp);
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     const base = `http://127.0.0.1:${server.address().port}`;
     try {
-      const home = await fetch(`${base}/api/index?__vpath=/`);
+      const home = await fetch(`${base}/`);
       assert.equal(home.status, 200);
       assert.match(await home.text(), /<title>Vanish/);
 
-      const created = await fetch(`${base}/api/index?__vpath=/api/links`, {
+      const health = await fetch(`${base}/health`);
+      assert.equal(health.status, 200);
+      assert.equal((await health.json()).status, 'ok');
+
+      const created = await fetch(`${base}/api/links`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: 'https://example.com/vercel' }),

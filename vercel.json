@@ -1,14 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
-    "api/index.js": {
-      "includeFiles": "views/**"
+    "server.js": {
+      "includeFiles": "views/**/*"
     }
-  },
-  "rewrites": [
-    {
-      "source": "/:path*",
-      "destination": "/api/index?__vpath=/:path*"
-    }
-  ]
+  }
 }
