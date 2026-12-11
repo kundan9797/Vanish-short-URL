@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Policy — {{BRAND}}</title>
+  <link rel="canonical" href="{{BASE_URL}}/privacy" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+{{HEADER}}
+<main id="main" class="wrap doc">
+  <h1>Privacy Policy</h1>
+  <p class="muted">Last updated: November 2026</p>
+  <p>{{BRAND}} is designed to know as little about you as possible.</p>
+  <h2>What we store</h2>
+  <ul>
+    <li><strong>Link data:</strong> the destination URL, optional alias, creation time, expiry and click limit.</li>
+    <li><strong>Aggregate click counters:</strong> per link, counts by browser family, device type, referring website (hostname only) and day.</li>
+    <li><strong>A hashed management key</strong> so the creator can view stats or delete the link. We store only a SHA-256 hash.</li>
+  </ul>
+  <h2>What we do not store</h2>
+  <ul>
+    <li>No IP addresses, user-agent strings or fingerprints are stored with clicks, and server logs omit IP addresses.</li>
+    <li>No cookies, no analytics or advertising trackers, no third-party scripts or fonts.</li>
+    <li>No accounts, names or email addresses.</li>
+  </ul>
+  <h2>Temporary processing</h2>
+  <p>Your IP address is held in server memory for up to one minute to apply rate limits, and is never written to disk.</p>
+  <h2>Your browser</h2>
+  <p>Links you create and their management keys are saved in your browser’s local storage so you can see them again. Clearing site data removes them.</p>
+  <h2>Retention and deletion</h2>
+  <p>Links are kept until they expire (and are purged one day later) or until you delete them with your management key. Contact us to have a link removed without a key.</p>
+  <h2>Contact</h2>
+  <p><a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a></p>
+</main>
+{{FOOTER}}
+</body>
+</html>

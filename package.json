@@ -1,0 +1,16 @@
+{
+  "name": "vanish",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Vanish — self-destructing short links. No accounts, no visitor tracking.",
+  "main": "server.js",
+  "type": "commonjs",
+  "engines": { "node": ">=20.12" },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "keywords": ["url-shortener", "short-links", "privacy"],
+  "license": "ISC"
+}

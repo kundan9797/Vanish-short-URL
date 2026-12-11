@@ -1,0 +1,7 @@
+# Replace with your domain. Caddy obtains and renews HTTPS certificates automatically.
+vnsh.link, www.vnsh.link {
+	encode zstd gzip
+	@www host www.vnsh.link
+	redir @www https://vnsh.link{uri} permanent
+	reverse_proxy app:3000
+}

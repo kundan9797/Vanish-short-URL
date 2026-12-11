@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{BRAND}} — Self-destructing short links</title>
+  <meta name="description" content="Shorten a link and decide when it disappears: expire after a time, or burn after N clicks. No accounts, no cookies, no tracking of people." />
+  <link rel="canonical" href="{{BASE_URL}}/" />
+  <meta name="theme-color" content="#0c0d10" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="{{BRAND}}" />
+  <meta property="og:title" content="{{BRAND}} — Links that know when to vanish" />
+  <meta property="og:description" content="Self-destructing short links with a safe preview. No accounts, no tracking of people." />
+  <meta property="og:url" content="{{BASE_URL}}/" />
+  <meta property="og:image" content="{{BASE_URL}}/assets/og.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"{{BRAND}}","url":"{{BASE_URL}}/","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+{{HEADER}}
+<main id="main">
+  <div class="wrap hero" id="shorten">
+    <span class="eyebrow"><i></i> Private by design</span>
+    <h1>Links that know when to <span class="fade">vanish.</span></h1>
+    <p class="lede">Shorten any URL, then decide how long it lives — a timer, a click limit, or both. Recipients get a safe preview first. You never need an account.</p>
+
+    <form class="shortener" id="form" novalidate>
+      <div class="row">
+        <div class="grow"><input id="url" name="url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Paste a long link — https://…" aria-label="URL to shorten" required /></div>
+        <button class="btn" id="submit" type="submit">Shorten</button>
+      </div>
+      <div class="opts">
+        <div class="field">
+          <label for="alias">Custom alias <span class="muted">(optional)</span></label>
+          <div class="alias-wrap"><span>{{DOMAIN}}/</span><input id="alias" name="alias" maxlength="32" autocomplete="off" spellcheck="false" placeholder="launch-day" /></div>
+        </div>
+        <div class="field">
+          <label for="expiry">Vanishes after</label>
+          <select id="expiry" name="expiry">
+            <option value="">Never</option>
+            <option value="3600">1 hour</option>
+            <option value="86400">24 hours</option>
+            <option value="604800">7 days</option>
+            <option value="2592000">30 days</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="max">Burn after clicks</label>
+          <input id="max" name="max" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Unlimited" />
+        </div>
+      </div>
+      <p class="error" id="error" role="alert"></p>
+
+      <div class="result" id="result" hidden>
+        <div class="short">
+          <a id="r-short" href="#" rel="noopener"></a>
+          <button class="btn btn-small" type="button" id="r-copy">Copy</button>
+        </div>
+        <div class="chips" id="r-chips"></div>
+        <p class="note">Management key saved in this browser — it’s the only way to see stats or delete this link, so don’t clear site data if you need it. <a id="r-peek" href="#">Preview page</a></p>
+      </div>
+    </form>
+  </div>
+
+  <div class="wrap" id="mine" hidden>
+    <section class="pt-1">
+      <p class="kicker">Your links</p>
+      <h2>Stored only in this browser</h2>
+      <p class="section-lede">No account, so no server-side list. Stats are private to whoever holds the key.</p>
+      <div id="mine-list"></div>
+    </section>
+  </div>
+
+  <div class="wrap" id="features">
+    <section>
+      <p class="kicker">Why {{BRAND}}</p>
+      <h2>Not just shorter. Safer, and temporary.</h2>
+      <p class="section-lede">Most shorteners are built to keep links alive forever and watch who clicks. {{BRAND}} does the opposite.</p>
+      <div class="grid">
+        <article class="card"><div class="ico">⏳</div><h3>Self-destruct</h3><p>Expire after 1 hour to 30 days, or burn after a set number of clicks. After that the link returns a proper <code>410 Gone</code>.</p></article>
+        <article class="card"><div class="ico">◉</div><h3>Peek before you click</h3><p>Add <code>/peek</code> to any short link to see the real destination, its status and any red flags — before you go.</p></article>
+        <article class="card"><div class="ico">∅</div><h3>No tracking of people</h3><p>No cookies, no accounts, no IP addresses stored. Link owners see aggregate counts only: browser, device and referring site.</p></article>
+        <article class="card"><div class="ico">✎</div><h3>Yours to name</h3><p>Pick a memorable alias, or get a 7-character code that can’t be guessed or enumerated.</p></article>
+      </div>
+    </section>
+
+    <section>
+      <p class="kicker">How it works</p>
+      <h2>Three steps, zero sign-ups</h2>
+      <div class="grid mt-lg">
+        <article class="card"><div class="step-n">1</div><h3>Paste</h3><p>Drop in any http(s) link. We check it and reject anything unsafe-looking.</p></article>
+        <article class="card"><div class="step-n">2</div><h3>Set the rules</h3><p>Optional alias, lifetime and click limit. Leave them blank for a plain short link.</p></article>
+        <article class="card"><div class="step-n">3</div><h3>Share</h3><p>Copy the link. You get a private management key to view stats or delete it any time.</p></article>
+      </div>
+    </section>
+
+    <section id="engine">
+      <p class="kicker">Under the hood</p>
+      <h2>Small, fast and observable</h2>
+      <p class="section-lede">Real numbers from this server, refreshed live.</p>
+      <div class="stats" aria-live="polite">
+        <div class="stat"><b id="m-created">–</b><span>links created</span></div>
+        <div class="stat"><b id="m-active">–</b><span>currently active</span></div>
+        <div class="stat"><b id="m-clicks">–</b><span>redirects served</span></div>
+        <div class="stat"><b id="m-hit">–</b><span>cache hit ratio</span></div>
+      </div>
+      <div class="grid">
+        <article class="card"><h3>Base62, scrambled</h3><p>Each link gets a numeric ID, multiplied by a constant coprime with 62 modulo 62⁷, then Base62-encoded. It’s a bijection: 3.5 trillion codes, no collisions, no sequence to crawl.</p></article>
+        <article class="card"><h3>LRU cache · O(1)</h3><p>A hash map plus doubly linked list keeps hot links in memory. Lookups, inserts and evictions are constant time.</p></article>
+        <article class="card"><h3>Sliding-window limits</h3><p>Per-client request windows with amortised O(1) checks and swept memory, so abuse can’t slow honest users.</p></article>
+      </div>
+    </section>
+
+    <section>
+      <p class="kicker">FAQ</p>
+      <h2>Good questions</h2>
+      <div class="mt-md">
+        <details><summary>Do I need an account?</summary><p>No. Your browser keeps a private management key for each link you create. That key is all you need to view stats or delete a link.</p></details>
+        <details><summary>What do you store about visitors?</summary><p>Nothing personal. Each click increments aggregate counters (browser family, device type, referring site, day). No IP addresses, cookies or fingerprints. See the <a href="/privacy">privacy policy</a>.</p></details>
+        <details><summary>What happens when a link expires?</summary><p>Visitors see a friendly “this link has vanished” page and the server answers with HTTP 410. Expired links are purged after a day.</p></details>
+        <details><summary>Will a chat app’s link preview use up my click limit?</summary><p>No. Link-unfurling bots and HEAD requests are redirected but never counted.</p></details>
+        <details><summary>How do I report a harmful link?</summary><p>Use the <a href="/abuse">abuse page</a>. Reported links are reviewed and removed if they break the <a href="/terms">terms</a>.</p></details>
+      </div>
+    </section>
+  </div>
+</main>
+{{FOOTER}}
+<div class="toast" id="toast" role="status"></div>
+<script src="/js/app.js" defer></script>
+</body>
+</html>
